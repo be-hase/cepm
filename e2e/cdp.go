@@ -20,6 +20,15 @@ import (
 // A variable only so the framing test can shrink it.
 var cdpReadTimeoutForTest = 5 * time.Second
 
+// cdpLoadTimeoutForTest bounds Extensions.loadUnpacked, which is the first
+// command after launch and so also waits out Chrome's startup. A cold start
+// on a macOS CI runner (a freshly downloaded binary) takes 3–5s on its own,
+// so the short poll timeout above failed about half the runs there. Nothing
+// argues for keeping this one short: it is a browser-level command, not a
+// worker session that can die under it, and it is sent once per extension.
+// A variable only so the timeout test can shrink it.
+var cdpLoadTimeoutForTest = 60 * time.Second
+
 // cdpPipe is a minimal Chrome DevTools Protocol client over
 // --remote-debugging-pipe (fd 3 = commands to Chrome, fd 4 = responses,
 // null-byte-delimited JSON). The pipe transport is required for the
@@ -64,6 +73,10 @@ func (c *cdpPipe) call(method string, params any) (json.RawMessage, error) {
 
 // callSession is call scoped to an attached target session (flat mode).
 func (c *cdpPipe) callSession(sessionID, method string, params any) (json.RawMessage, error) {
+	return c.callWithin(cdpReadTimeoutForTest, sessionID, method, params)
+}
+
+func (c *cdpPipe) callWithin(timeout time.Duration, sessionID, method string, params any) (json.RawMessage, error) {
 	c.seq++
 	req := map[string]any{"id": c.seq, "method": method}
 	if params != nil {
@@ -81,7 +94,7 @@ func (c *cdpPipe) callSession(sessionID, method string, params any) (json.RawMes
 	}
 	// The deadline is cleared on return: a response that arrives after a
 	// timeout is skipped by the id check on the next call, not misread.
-	if err := c.rf.SetReadDeadline(time.Now().Add(cdpReadTimeoutForTest)); err == nil {
+	if err := c.rf.SetReadDeadline(time.Now().Add(timeout)); err == nil {
 		defer c.rf.SetReadDeadline(time.Time{})
 	}
 	for {
@@ -126,7 +139,7 @@ func (c *cdpPipe) readFrame() ([]byte, error) {
 
 // loadUnpacked installs an unpacked extension from dir and returns its ID.
 func (c *cdpPipe) loadUnpacked(dir string) (string, error) {
-	res, err := c.call("Extensions.loadUnpacked", map[string]string{"path": dir})
+	res, err := c.callWithin(cdpLoadTimeoutForTest, "", "Extensions.loadUnpacked", map[string]string{"path": dir})
 	if err != nil {
 		return "", err
 	}

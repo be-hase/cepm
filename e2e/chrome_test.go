@@ -337,6 +337,47 @@ func TestCDPPipeSurvivesATimeoutMidFrame(t *testing.T) {
 	}
 }
 
+// loadUnpacked is the first command a freshly launched Chrome answers, so its
+// wait includes Chrome's startup. Bounding it by the short poll timeout
+// failed about half the macOS CI runs, where a cold start alone takes 3–5s.
+func TestLoadUnpackedOutwaitsASlowStartingChrome(t *testing.T) {
+	chromeRead, ourWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chromeRead.Close()
+	defer ourWrite.Close()
+	ourRead, chromeWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ourRead.Close()
+	defer chromeWrite.Close()
+	c := &cdpPipe{w: ourWrite, r: bufio.NewReader(ourRead), rf: ourRead}
+
+	origPoll, origLoad := cdpReadTimeoutForTest, cdpLoadTimeoutForTest
+	cdpReadTimeoutForTest = 100 * time.Millisecond
+	cdpLoadTimeoutForTest = 30 * time.Second
+	defer func() { cdpReadTimeoutForTest, cdpLoadTimeoutForTest = origPoll, origLoad }()
+
+	// A Chrome still starting up: it answers well after the poll timeout.
+	// The sleep is the stimulus under test, not synchronization.
+	startup := 10 * cdpReadTimeoutForTest
+	go func() {
+		bufio.NewReader(chromeRead).ReadBytes(0)
+		time.Sleep(startup)
+		chromeWrite.Write(append([]byte(`{"id":1,"result":{"id":"abcdefghijklmnopabcdefghijklmnop"}}`), 0))
+	}()
+
+	id, err := c.loadUnpacked("/ext")
+	if err != nil {
+		t.Fatalf("loadUnpacked gave up on a Chrome that was still starting: %v", err)
+	}
+	if id != "abcdefghijklmnopabcdefghijklmnop" {
+		t.Errorf("id = %q", id)
+	}
+}
+
 // fakeReporter records which of the three outcomes resolveChrome chose.
 type fakeReporter struct {
 	skipped, fatal string
