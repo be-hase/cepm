@@ -12,4 +12,8 @@
   // Renovate's vulnerabilityAlerts updates bypass this delay by default.
   "minimumReleaseAge": "7 days",
   "labels": ["renovate"],
+  // Renovate's own go.sum update records only the go.mod hash of a bumped
+  // module. staticcheck is a go.mod `tool`, so its module checksums go
+  // missing and lint fails until someone runs `go mod tidy`.
+  "postUpdateOptions": ["gomodTidy"],
 }
