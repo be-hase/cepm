@@ -133,3 +133,18 @@ name the path or command, and never echo a URL that may carry a token
   unchecked, which is where a data race last hid.
 - Commit messages are English: a one-line summary, then what changed and why.
 - Commit as work progresses rather than one large drop.
+
+## Releasing
+
+Push a tag; the Release workflow verifies the commit, then GoReleaser
+drafts the release, uploads the binaries and publishes it:
+
+```console
+git tag v0.5.0 && git push origin v0.5.0
+```
+
+Do not create the release in the GitHub UI. Immutable releases are on for
+this repository, so a release the UI publishes is frozen before GoReleaser
+can upload anything — and its tag name can never be used again, even after
+deleting the release. A release that failed after publishing is fixed by
+shipping the next version, not by re-running the tag.

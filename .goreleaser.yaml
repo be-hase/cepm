@@ -24,7 +24,14 @@ checksum:
   name_template: checksums.txt
 
 release:
+  # Immutable releases are on for this repository: a published release's
+  # assets and tag are frozen, and its tag name can never be reused. That
+  # works because GoReleaser drafts the release, uploads, then publishes.
   draft: false
+  # Re-running a tag that is already published can only fail at upload,
+  # after the whole build. Fail before it instead.
+  preflight:
+    fail_on_error: true
 
 # No "sort:". GoReleaser sorts by commit subject, not by time, so "asc"
 # produced an alphabetical list with "Initial commit" in the middle of it —
